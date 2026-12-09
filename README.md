@@ -32,7 +32,8 @@ cargo install --locked --git https://github.com/norskeld/pingmole
   - [x] Median RTT (default);
   - [x] Distance;
   - [x] Country;
-  - [x] City.
+  - [x] City;
+  - [x] Hostname.
 - [x] Ping matching Mullvad servers.
 - [x] Print results in a table or dump them as JSON.
 

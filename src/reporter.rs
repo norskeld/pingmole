@@ -11,6 +11,7 @@ use crate::pinger::RelayTimed;
 pub enum SortBy {
   Country,
   City,
+  Hostname,
   MeanRTT,
   #[default]
   MedianRTT,
@@ -34,6 +35,7 @@ pub struct Reporter {
 #[derive(Debug, Serialize)]
 struct RelayReport<'a> {
   ip: &'a str,
+  hostname: &'a str,
   country: &'a str,
   city: &'a str,
   distance_km: f64,
@@ -55,6 +57,7 @@ impl Reporter {
       match self.sort_by {
         | SortBy::Country => a_relay.country.cmp(&b_relay.country),
         | SortBy::City => a_relay.city.cmp(&b_relay.city),
+        | SortBy::Hostname => a_relay.hostname.cmp(&b_relay.hostname),
         | SortBy::MeanRTT => a_timed.rtt_mean().cmp(&b_timed.rtt_mean()),
         | SortBy::MedianRTT => a_timed.rtt_median().cmp(&b_timed.rtt_median()),
         | SortBy::Distance => a_relay.distance.total_cmp(&b_relay.distance),
@@ -77,6 +80,7 @@ impl Reporter {
     builder.push_record(self.columns(vec![
       ("#", None),
       ("IP", None),
+      ("Hostname", Some(SortBy::Hostname)),
       ("Country", Some(SortBy::Country)),
       ("City", Some(SortBy::City)),
       ("Distance", Some(SortBy::Distance)),
@@ -93,6 +97,7 @@ impl Reporter {
       builder.push_record([
         (idx + 1).to_string(),
         relay.ip.to_string(),
+        relay.hostname.clone(),
         relay.country.clone(),
         relay.city.clone(),
         format!("~{distance} km"),
@@ -104,7 +109,7 @@ impl Reporter {
     let mut table = builder.build();
 
     table
-      .modify(Columns::new(4..), Alignment::right())
+      .modify(Columns::new(5..), Alignment::right())
       .modify(Rows::new(..1), Alignment::left())
       .with(Style::rounded());
 
@@ -121,6 +126,7 @@ impl Reporter {
 
         RelayReport {
           ip: &relay.ip,
+          hostname: &relay.hostname,
           country: &relay.country,
           city: &relay.city,
           distance_km: relay.distance,

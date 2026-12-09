@@ -49,6 +49,7 @@ pub enum RelaysError {
 #[derive(Clone, Debug)]
 pub struct Relay {
   pub ip: String,
+  pub hostname: String,
   pub city: String,
   pub country: String,
   pub is_active: bool,
@@ -164,6 +165,7 @@ impl RelaysLoader {
       let relay = Relay {
         distance,
         ip: get!(relay, "ipv4_addr_in", as_str).to_string(),
+        hostname: hostname.to_string(),
         city: get!(location, "city", as_str).to_string(),
         country: get!(location, "country", as_str).to_string(),
         is_active: get!(relay, "active", as_bool),

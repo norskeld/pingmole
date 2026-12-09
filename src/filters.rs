@@ -87,6 +87,7 @@ mod tests {
       .map(|&distance| {
         Relay {
           ip: String::new(),
+          hostname: String::new(),
           city: String::new(),
           country: String::new(),
           is_active: true,

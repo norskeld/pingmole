@@ -57,6 +57,7 @@ impl ValueEnum for SortBy {
     &[
       Self::Country,
       Self::City,
+      Self::Hostname,
       Self::MedianRTT,
       Self::MeanRTT,
       Self::Distance,
@@ -67,6 +68,7 @@ impl ValueEnum for SortBy {
     Some(match self {
       | SortBy::Country => PossibleValue::new("country"),
       | SortBy::City => PossibleValue::new("city"),
+      | SortBy::Hostname => PossibleValue::new("hostname"),
       | SortBy::MedianRTT => PossibleValue::new("rtt_median"),
       | SortBy::MeanRTT => PossibleValue::new("rtt_mean"),
       | SortBy::Distance => PossibleValue::new("distance"),
