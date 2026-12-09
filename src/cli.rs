@@ -10,7 +10,8 @@ use crate::reporter::{Format, SortBy};
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 pub struct Cli {
-  /// Filter servers by maximum physical distance (in km).
+  /// Filter servers by maximum physical distance (in km). Falls back to the nearest relays if too
+  /// few are found within the distance.
   #[arg(short, long, default_value_t = 500)]
   pub distance: usize,
 

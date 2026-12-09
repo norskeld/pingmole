@@ -6,7 +6,6 @@ use serde_json::Value;
 use thiserror::Error;
 
 use crate::coord::Coord;
-use crate::filters::Filter;
 
 /// Macro helper to simplify accessing JSON fields and casting them.
 macro_rules! get {
@@ -70,19 +69,13 @@ pub struct RelaysLoader {
   path: Option<PathBuf>,
   /// Configuration/additional data needed for loading.
   config: RelaysLoaderConfig,
-  /// Filters to apply to the loaded relays.
-  filters: Vec<Box<dyn Filter<Item = Relay>>>,
 }
 
 impl RelaysLoader {
-  pub fn new(config: RelaysLoaderConfig, filters: Vec<Box<dyn Filter<Item = Relay>>>) -> Self {
+  pub fn new(config: RelaysLoaderConfig) -> Self {
     let path = Self::resolve_path();
 
-    Self {
-      path,
-      config,
-      filters,
-    }
+    Self { path, config }
   }
 
   /// Returns the path to the relay file.
@@ -176,7 +169,7 @@ impl RelaysLoader {
         is_active: get!(relay, "active", as_bool),
       };
 
-      if relay.is_active && self.filters.iter().all(|filter| filter.matches(&relay)) {
+      if relay.is_active {
         results.push(relay);
       }
     }

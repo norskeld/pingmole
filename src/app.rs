@@ -10,7 +10,7 @@ use tokio::time;
 
 use crate::cli::{Cli, Spinner};
 use crate::coord::{Coord, CurrentLocation};
-use crate::filters::{FilterByDistance, FilterByRTT};
+use crate::filters::{self, FilterByRTT, RelaysSelection};
 use crate::pinger::{RelayPingerConfig, RelaysPinger};
 use crate::relays::{RelaysLoader, RelaysLoaderConfig};
 use crate::reporter::Reporter;
@@ -42,22 +42,25 @@ pub async fn run() -> anyhow::Result<()> {
 
   spinner.set_message("Loading relays");
 
-  let loader = RelaysLoader::new(
-    RelaysLoaderConfig {
-      location,
-      exit_hostname,
-    },
-    vec![Box::new(FilterByDistance::new(cli.distance as f64))],
-  );
+  let loader = RelaysLoader::new(RelaysLoaderConfig {
+    location,
+    exit_hostname,
+  });
 
   let relays = loader.load().await?;
 
   time::sleep(Duration::from_secs(1)).await;
 
-  if relays.is_empty() {
+  let selection = filters::select_by_distance(relays, cli.distance as f64);
+
+  if selection.relays.is_empty() {
     spinner.stop();
     anyhow::bail!("Couldn't find any relays");
   }
+
+  let fallback_note = selection
+    .fallback()
+    .then(|| format_fallback_note(&selection, cli.distance));
 
   spinner.set_message("Pinging relays");
 
@@ -69,7 +72,7 @@ pub async fn run() -> anyhow::Result<()> {
   );
 
   let pinger = RelaysPinger::new(
-    relays,
+    selection.relays,
     config,
     vec![Box::new(FilterByRTT::new(
       cli.rtt.map(Duration::from_millis),
@@ -80,12 +83,15 @@ pub async fn run() -> anyhow::Result<()> {
 
   spinner.stop();
 
+  if let Some(note) = fallback_note {
+    eprintln!("{note}");
+  }
+
   if timings.is_empty() {
     anyhow::bail!("Couldn't ping any relays");
   }
 
   let mut reporter = Reporter::new(timings, cli.sort_by.unwrap_or_default());
-
   reporter.sort();
 
   let output = reporter.render(cli.format)?;
@@ -111,4 +117,20 @@ fn write_stdout(output: &str) -> anyhow::Result<()> {
     | Err(err) if err.kind() == io::ErrorKind::BrokenPipe => Ok(()),
     | Err(err) => Err(err.into()),
   }
+}
+
+/// Renders a human-readable note about the fallback selection.
+fn format_fallback_note(selection: &RelaysSelection, max_distance: usize) -> String {
+  let within = match selection.within {
+    | 0 => "No relays".to_owned(),
+    | 1 => "Only 1 relay".to_owned(),
+    | n => format!("Only {n} relays"),
+  };
+
+  let nearest = match selection.relays.len() {
+    | 1 => "the nearest one".to_owned(),
+    | n => format!("the {n} nearest"),
+  };
+
+  format!("{within} within {max_distance} km, using {nearest}")
 }

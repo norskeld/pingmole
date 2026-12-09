@@ -26,6 +26,7 @@ cargo install --locked --git https://github.com/norskeld/pingmole
 - [x] Filter servers by:
   - [x] Ping round-trip time;
   - [x] Distance from the current location.
+- [x] Fall back to the 10 nearest servers when fewer than 5 are found within the distance.
 - [x] Sort results by:
   - [x] Mean RTT;
   - [x] Median RTT (default);
@@ -52,6 +53,8 @@ Progress is drawn to stderr, so the output on stdout stays clean when piped.
 > While pingmole automatically detects your geolocation using the [am.i.mullvad.net](https://am.i.mullvad.net/json) endpoint, I highly recommend specifying `latitude` and `longitude` via the corresponding CLI options to pinpoint your location. This is because often, detecting the geolocation using the IP address is simply wrong.
 
 Distance is calculated using the [haversine formula][haversine]. This affects the accuracy of the results, but generally it's good enough.
+
+If fewer than 5 servers are found within the maximum distance, pingmole falls back to the 10 nearest ones instead of erroring out, since in some regions the closest server is thousands of kilometers away. When enough servers are nearby, all matching ones are pinged as usual.
 
 ## Pinging
 
