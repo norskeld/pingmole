@@ -76,6 +76,11 @@ impl RelayTimed {
     &self.relay
   }
 
+  /// Returns whether the relay has at least one successful timing.
+  pub fn has_timings(&self) -> bool {
+    !self.timings.is_empty()
+  }
+
   /// Gets the mean RTT.
   pub fn rtt_mean(&self) -> Option<Duration> {
     match self.timings.len() {
@@ -121,8 +126,6 @@ impl RelayPinger {
   pub async fn execute(self) -> RelayTimed {
     // I'm not entirely sure about hardcoding port 80, but it seems to be open on servers I checked.
     let ping_addr = format!("{}:80", self.relay.ip);
-
-    // Set up the interval...
     let mut interval = time::interval(self.config.interval);
 
     // ...and use a different behavior for missed ticks. I'm not really sure why, but this works
@@ -188,7 +191,7 @@ impl RelaysPinger {
         .await
         .map_err(|_| RelaysPingerError::PingerAwaitFailed)?;
 
-      if self.filters.iter().all(|filter| filter.matches(&timings)) {
+      if timings.has_timings() && self.filters.iter().all(|filter| filter.matches(&timings)) {
         results.push(timings);
       }
     }

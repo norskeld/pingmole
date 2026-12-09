@@ -60,6 +60,8 @@ pub struct Relay {
 pub struct RelaysLoaderConfig {
   /// Current user location.
   pub location: Coord,
+  /// Hostname of the relay the user is currently connected to, if any.
+  pub exit_hostname: Option<String>,
 }
 
 #[derive(Debug)]
@@ -112,7 +114,6 @@ impl RelaysLoader {
       | None => return Ok(Vec::new()),
     };
 
-    // Read into a string.
     let data = fs::read_to_string(path).map_err(|source| {
       RelaysError::ReadFileFailed {
         path: path.to_owned(),
@@ -120,7 +121,6 @@ impl RelaysLoader {
       }
     })?;
 
-    // Parse the string as arbitrary JSON.
     let data = serde_json::from_str::<Value>(&data).map_err(RelaysError::ParseFileFailed)?;
 
     self.parse_relays(&data)
@@ -151,6 +151,13 @@ impl RelaysLoader {
     let relays = get!(wireguard, "relays", as_array);
 
     for relay in relays {
+      let hostname = get!(relay, "hostname", as_str);
+
+      // No point in pinging the relay the user is currently connected to.
+      if Some(hostname) == self.config.exit_hostname.as_deref() {
+        continue;
+      }
+
       let location_code = get!(relay, "location", as_str).to_string();
       let location = value!(locations, &location_code);
 
@@ -169,7 +176,6 @@ impl RelaysLoader {
         is_active: get!(relay, "active", as_bool),
       };
 
-      // There's no reason to filter inactive relays.
       if relay.is_active && self.filters.iter().all(|filter| filter.matches(&relay)) {
         results.push(relay);
       }

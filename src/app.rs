@@ -5,7 +5,7 @@ use clap::Parser;
 use tokio::time;
 
 use crate::cli::{Cli, Spinner};
-use crate::coord::Coord;
+use crate::coord::{Coord, CurrentLocation};
 use crate::filters::{FilterByDistance, FilterByRTT};
 use crate::pinger::{RelayPingerConfig, RelaysPinger};
 use crate::relays::{RelaysLoader, RelaysLoaderConfig};
@@ -15,29 +15,34 @@ pub async fn run() -> anyhow::Result<()> {
   let cli = Cli::parse();
   let spinner = Spinner::new();
 
-  // -----------------------------------------------------------------------------------------------
-  // 1. Get the current location, either via arguments or via Mullvad API.
+  let (location, exit_hostname) = match cli.latitude.zip(cli.longitude) {
+    | Some((latitude, longitude)) => {
+      // Still try to detect the current relay, but don't fail the run because of it.
+      let exit_hostname = CurrentLocation::fetch()
+        .await
+        .ok()
+        .and_then(|current| current.exit_hostname);
 
-  let location = match cli.latitude.zip(cli.longitude) {
-    | Some((latitude, longitude)) => Coord::new(latitude, longitude),
+      (Coord::new(latitude, longitude), exit_hostname)
+    },
     | None => {
       spinner.set_message("Getting current location");
 
-      let location = Coord::fetch().await?;
+      let current = CurrentLocation::fetch().await?;
 
       time::sleep(Duration::from_secs(1)).await;
 
-      location
+      (current.coord, current.exit_hostname)
     },
   };
-
-  // -----------------------------------------------------------------------------------------------
-  // 2. Load relays from file or API and filter them.
 
   spinner.set_message("Loading relays");
 
   let loader = RelaysLoader::new(
-    RelaysLoaderConfig { location },
+    RelaysLoaderConfig {
+      location,
+      exit_hostname,
+    },
     vec![Box::new(FilterByDistance::new(cli.distance as f64))],
   );
 
@@ -49,9 +54,6 @@ pub async fn run() -> anyhow::Result<()> {
     spinner.stop();
     anyhow::bail!("Couldn't find any relays");
   }
-
-  // -----------------------------------------------------------------------------------------------
-  // 3. Ping relays.
 
   spinner.set_message("Pinging relays");
 
@@ -72,10 +74,11 @@ pub async fn run() -> anyhow::Result<()> {
 
   let timings = pinger.ping().await?;
 
-  // -----------------------------------------------------------------------------------------------
-  // 4. Print results.
-
   spinner.stop();
+
+  if timings.is_empty() {
+    anyhow::bail!("Couldn't ping any relays");
+  }
 
   let mut reporter = Reporter::new(timings, cli.sort_by.unwrap_or_default());
 
