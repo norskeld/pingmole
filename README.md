@@ -25,7 +25,6 @@ cargo install --locked --git https://github.com/norskeld/pingmole
 
 - [x] Filter servers by:
   - [x] Ping round-trip time;
-  - [x] Used protocol: OpenVPN or WireGuard;
   - [x] Distance from the current location.
 - [x] Sort results by:
   - [x] Mean RTT;

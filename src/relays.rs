@@ -1,5 +1,4 @@
 use std::env::consts;
-use std::fmt::{self, Debug, Display};
 use std::fs;
 use std::path::PathBuf;
 
@@ -48,30 +47,12 @@ pub enum RelaysError {
   ParseResponseFailed(reqwest::Error),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Protocol {
-  OpenVPN,
-  WireGuard,
-}
-
-impl Display for Protocol {
-  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    match self {
-      | Protocol::OpenVPN => write!(f, "OpenVPN"),
-      | Protocol::WireGuard => write!(f, "WireGuard"),
-    }
-  }
-}
-
 #[derive(Clone, Debug)]
 pub struct Relay {
   pub ip: String,
   pub city: String,
   pub country: String,
-  pub coord: Coord,
-  pub protocol: Protocol,
   pub is_active: bool,
-  pub is_mullvad_owned: bool,
   pub distance: f64,
 }
 
@@ -115,28 +96,6 @@ impl RelaysLoader {
     path.map(PathBuf::from)
   }
 
-  /// Parses a protocol stored in the `endpoint_data` field of a relay, which can be either of the
-  /// following:
-  ///
-  /// ```json
-  /// "endpoint_data": "openvpn",
-  /// "endpoint_data": "bridge",
-  /// "endpoint_data": {
-  ///   "wireguard": {
-  ///     "public_key": "..."
-  ///   }
-  /// }
-  /// ```
-  ///
-  /// We actually not interested in those with "bridge", so skip them with other ones.
-  pub fn resolve_protocol(relay: &Value) -> Option<Protocol> {
-    match &relay["endpoint_data"] {
-      | Value::String(ref s) => s.eq("openvpn").then_some(Protocol::OpenVPN),
-      | Value::Object(o) => o.get("wireguard").map(|_| Protocol::WireGuard),
-      | _ => None,
-    }
-  }
-
   /// Loads the relays, either from local file or from the API.
   pub async fn load(&self) -> anyhow::Result<Vec<Relay>> {
     if matches!(&self.path, Some(path) if path.try_exists().unwrap_or(false)) {
@@ -148,11 +107,9 @@ impl RelaysLoader {
 
   /// Loads the relays from the local file.
   fn load_local(&self) -> anyhow::Result<Vec<Relay>> {
-    let mut results = Vec::new();
-
     let path = match &self.path {
       | Some(path) => path,
-      | None => return Ok(results),
+      | None => return Ok(Vec::new()),
     };
 
     // Read into a string.
@@ -166,47 +123,13 @@ impl RelaysLoader {
     // Parse the string as arbitrary JSON.
     let data = serde_json::from_str::<Value>(&data).map_err(RelaysError::ParseFileFailed)?;
 
-    for country in get!(data, "countries", as_array) {
-      for city in get!(country, "cities", as_array) {
-        for relay in get!(city, "relays", as_array) {
-          // We only need relays that have either "openvpn" or "wireguard" protocols.
-          if let Some(protocol) = Self::resolve_protocol(relay) {
-            let coord = Coord::new(
-              get!(city, "latitude", as_f64),
-              get!(city, "longitude", as_f64),
-            );
-
-            let distance = self.config.location.distance_to(&coord);
-
-            let relay = Relay {
-              coord,
-              protocol,
-              distance,
-              ip: get!(relay, "ipv4_addr_in", as_str).to_string(),
-              city: get!(city, "name", as_str).to_string(),
-              country: get!(country, "name", as_str).to_string(),
-              is_active: get!(relay, "active", as_bool),
-              is_mullvad_owned: get!(relay, "owned", as_bool),
-            };
-
-            // There's no reason to filter inactive relays.
-            if relay.is_active && self.filters.iter().all(|filter| filter.matches(&relay)) {
-              results.push(relay);
-            }
-          }
-        }
-      }
-    }
-
-    Ok(results)
+    self.parse_relays(&data)
   }
 
   /// Gets the relays using the [Mullvad API][api].
   ///
   /// [api]: https://api.mullvad.net/app/documentation/#/paths/~1v1~1relays/get
   async fn load_remote(&self) -> anyhow::Result<Vec<Relay>> {
-    let mut results = Vec::new();
-
     let response = reqwest::get("https://api.mullvad.net/app/v1/relays")
       .await
       .map_err(RelaysError::LoadRelaysFailed)?;
@@ -216,41 +139,39 @@ impl RelaysLoader {
       .await
       .map_err(RelaysError::ParseResponseFailed)?;
 
+    self.parse_relays(&data)
+  }
+
+  /// Parses the relays payload, shared between the local cache and the API.
+  fn parse_relays(&self, data: &Value) -> anyhow::Result<Vec<Relay>> {
+    let mut results = Vec::new();
+
     let locations = get!(data, "locations", as_object);
-
-    let openvpn = get!(data, "openvpn", as_object);
     let wireguard = get!(data, "wireguard", as_object);
+    let relays = get!(wireguard, "relays", as_array);
 
-    for (protocol, relays) in [
-      (Protocol::OpenVPN, get!(openvpn, "relays", as_array)),
-      (Protocol::WireGuard, get!(wireguard, "relays", as_array)),
-    ] {
-      for relay in relays {
-        let location_code = get!(relay, "location", as_str).to_string();
-        let location = value!(locations, &location_code);
+    for relay in relays {
+      let location_code = get!(relay, "location", as_str).to_string();
+      let location = value!(locations, &location_code);
 
-        let coord = Coord::new(
-          get!(location, "latitude", as_f64),
-          get!(location, "longitude", as_f64),
-        );
+      let coord = Coord::new(
+        get!(location, "latitude", as_f64),
+        get!(location, "longitude", as_f64),
+      );
 
-        let distance = self.config.location.distance_to(&coord);
+      let distance = self.config.location.distance_to(&coord);
 
-        let relay = Relay {
-          coord,
-          protocol,
-          distance,
-          ip: get!(relay, "ipv4_addr_in", as_str).to_string(),
-          city: get!(location, "city", as_str).to_string(),
-          country: get!(location, "country", as_str).to_string(),
-          is_active: get!(relay, "active", as_bool),
-          is_mullvad_owned: get!(relay, "owned", as_bool),
-        };
+      let relay = Relay {
+        distance,
+        ip: get!(relay, "ipv4_addr_in", as_str).to_string(),
+        city: get!(location, "city", as_str).to_string(),
+        country: get!(location, "country", as_str).to_string(),
+        is_active: get!(relay, "active", as_bool),
+      };
 
-        // There's no reason to filter inactive relays.
-        if relay.is_active && self.filters.iter().all(|filter| filter.matches(&relay)) {
-          results.push(relay);
-        }
+      // There's no reason to filter inactive relays.
+      if relay.is_active && self.filters.iter().all(|filter| filter.matches(&relay)) {
+        results.push(relay);
       }
     }
 

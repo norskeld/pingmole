@@ -6,7 +6,7 @@ use tokio::time;
 
 use crate::cli::{Cli, Spinner};
 use crate::coord::Coord;
-use crate::filters::{FilterByDistance, FilterByProtocol, FilterByRTT};
+use crate::filters::{FilterByDistance, FilterByRTT};
 use crate::pinger::{RelayPingerConfig, RelaysPinger};
 use crate::relays::{RelaysLoader, RelaysLoaderConfig};
 use crate::reporter::Reporter;
@@ -38,10 +38,7 @@ pub async fn run() -> anyhow::Result<()> {
 
   let loader = RelaysLoader::new(
     RelaysLoaderConfig { location },
-    vec![
-      Box::new(FilterByDistance::new(cli.distance as f64)),
-      Box::new(FilterByProtocol::new(cli.protocol)),
-    ],
+    vec![Box::new(FilterByDistance::new(cli.distance as f64))],
   );
 
   let relays = loader.load().await?;

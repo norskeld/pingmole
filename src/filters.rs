@@ -2,7 +2,7 @@ use std::fmt::Debug;
 use std::time::Duration;
 
 use crate::pinger::RelayTimed;
-use crate::relays::{Protocol, Relay};
+use crate::relays::Relay;
 
 /// Filter trait to dynamically dispatch filters.
 pub trait Filter: Debug {
@@ -33,30 +33,6 @@ impl Filter for FilterByDistance {
   }
 }
 
-/// Filter by protocol.
-#[derive(Debug)]
-pub struct FilterByProtocol {
-  /// Protocol to compare with. `None` means any protocol.
-  protocol: Option<Protocol>,
-}
-
-impl FilterByProtocol {
-  pub fn new(protocol: Option<Protocol>) -> Self {
-    Self { protocol }
-  }
-}
-
-impl Filter for FilterByProtocol {
-  type Item = Relay;
-
-  fn matches(&self, relay: &Self::Item) -> bool {
-    self
-      .protocol
-      .as_ref()
-      .map_or(true, |protocol| relay.protocol == *protocol)
-  }
-}
-
 /// Filter by Round-Trip Time.
 #[derive(Debug)]
 pub struct FilterByRTT {
@@ -79,7 +55,7 @@ impl Filter for FilterByRTT {
       // Otherwise, we compare the measured RTT with the filter RTT, but here we default to `false`.
       timings
         .rtt_mean()
-        .map_or(false, |relay_rtt| relay_rtt <= filter_rtt)
+        .is_some_and(|relay_rtt| relay_rtt <= filter_rtt)
     })
   }
 }

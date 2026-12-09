@@ -48,7 +48,6 @@ impl Reporter {
     builder.push_record(self.columns(vec![
       ("#", None),
       ("IP", None),
-      ("Protocol", None),
       ("Country", Some(SortBy::Country)),
       ("City", Some(SortBy::City)),
       ("Distance", Some(SortBy::Distance)),
@@ -65,7 +64,6 @@ impl Reporter {
       builder.push_record([
         (idx + 1).to_string(),
         relay.ip.to_string(),
-        relay.protocol.to_string(),
         relay.country.clone(),
         relay.city.clone(),
         format!("~{distance} km"),
@@ -77,7 +75,7 @@ impl Reporter {
     let mut table = builder.build();
 
     table
-      .modify(Columns::new(5..), Alignment::right())
+      .modify(Columns::new(4..), Alignment::right())
       .modify(Rows::new(..1), Alignment::left())
       .with(Style::rounded());
 

@@ -4,16 +4,11 @@ use clap::builder::PossibleValue;
 use clap::{Parser, ValueEnum};
 use indicatif::{ProgressBar, ProgressStyle};
 
-use crate::relays::Protocol;
 use crate::reporter::SortBy;
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 pub struct Cli {
-  /// Filter servers by used protocol.
-  #[arg(short, long, value_enum)]
-  pub protocol: Option<Protocol>,
-
   /// Filter servers by maximum physical distance (in km).
   #[arg(short, long, default_value_t = 500)]
   pub distance: usize,
@@ -45,19 +40,6 @@ pub struct Cli {
   /// Set the longitude.
   #[arg(long = "lon", requires = "latitude", allow_negative_numbers = true)]
   pub longitude: Option<f64>,
-}
-
-impl ValueEnum for Protocol {
-  fn value_variants<'a>() -> &'a [Self] {
-    &[Self::OpenVPN, Self::WireGuard]
-  }
-
-  fn to_possible_value(&self) -> Option<PossibleValue> {
-    Some(match self {
-      | Protocol::OpenVPN => PossibleValue::new("openvpn"),
-      | Protocol::WireGuard => PossibleValue::new("wireguard"),
-    })
-  }
 }
 
 impl ValueEnum for SortBy {
