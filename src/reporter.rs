@@ -1,3 +1,6 @@
+use std::time::Duration;
+
+use serde::Serialize;
 use tabled::builder::Builder;
 use tabled::settings::object::{Columns, Rows};
 use tabled::settings::{Alignment, Style};
@@ -14,10 +17,28 @@ pub enum SortBy {
   Distance,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Format {
+  #[default]
+  Table,
+  Json,
+}
+
 #[derive(Debug)]
 pub struct Reporter {
   sort_by: SortBy,
   timings: Vec<RelayTimed>,
+}
+
+/// Serializable view of a relay and its timings.
+#[derive(Debug, Serialize)]
+struct RelayReport<'a> {
+  ip: &'a str,
+  country: &'a str,
+  city: &'a str,
+  distance_km: f64,
+  rtt_median_ms: f64,
+  rtt_mean_ms: f64,
 }
 
 impl Reporter {
@@ -41,8 +62,16 @@ impl Reporter {
     });
   }
 
-  /// Builds the report table and prints it to stdout.
-  pub fn report(&self) {
+  /// Renders the report in the given format.
+  pub fn render(&self, format: Format) -> anyhow::Result<String> {
+    match format {
+      | Format::Table => Ok(self.render_table()),
+      | Format::Json => self.render_json(),
+    }
+  }
+
+  /// Builds the report table.
+  fn render_table(&self) -> String {
     let mut builder = Builder::default();
 
     builder.push_record(self.columns(vec![
@@ -58,8 +87,8 @@ impl Reporter {
     for (idx, timed) in self.timings.iter().enumerate() {
       let relay = timed.relay();
       let distance = relay.distance.round();
-      let rtt_mean = timed.rtt_mean().unwrap_or_default().as_secs_f64() * 1_000.0;
-      let rtt_median = timed.rtt_median().unwrap_or_default().as_secs_f64() * 1_000.0;
+      let rtt_mean = Self::millis(timed.rtt_mean());
+      let rtt_median = Self::millis(timed.rtt_median());
 
       builder.push_record([
         (idx + 1).to_string(),
@@ -79,7 +108,40 @@ impl Reporter {
       .modify(Rows::new(..1), Alignment::left())
       .with(Style::rounded());
 
-    println!("{table}");
+    format!("{table}\n")
+  }
+
+  /// Builds the report as JSON.
+  fn render_json(&self) -> anyhow::Result<String> {
+    let reports = self
+      .timings
+      .iter()
+      .map(|timed| {
+        let relay = timed.relay();
+
+        RelayReport {
+          ip: &relay.ip,
+          country: &relay.country,
+          city: &relay.city,
+          distance_km: relay.distance,
+          rtt_median_ms: Self::millis(timed.rtt_median()),
+          rtt_mean_ms: Self::millis(timed.rtt_mean()),
+        }
+      })
+      .collect::<Vec<_>>();
+
+    let mut json = serde_json::to_string_pretty(&reports)?;
+
+    json.push('\n');
+
+    Ok(json)
+  }
+
+  /// Converts an optional duration to milliseconds rounded to two decimals.
+  fn millis(duration: Option<Duration>) -> f64 {
+    let millis = duration.unwrap_or_default().as_secs_f64() * 1_000.0;
+
+    (millis * 100.0).round() / 100.0
   }
 
   /// Processes column names and marks the one being sorted.

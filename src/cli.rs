@@ -1,10 +1,11 @@
+use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::builder::PossibleValue;
 use clap::{Parser, ValueEnum};
 use indicatif::{ProgressBar, ProgressStyle};
 
-use crate::reporter::SortBy;
+use crate::reporter::{Format, SortBy};
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
@@ -20,6 +21,14 @@ pub struct Cli {
   /// Sort by specified field.
   #[arg(short, long, value_enum)]
   pub sort_by: Option<SortBy>,
+
+  /// Set the output format.
+  #[arg(short, long, value_enum, default_value_t = Format::Table)]
+  pub format: Format,
+
+  /// Write the output to a file instead of stdout.
+  #[arg(short, long, value_name = "PATH")]
+  pub output: Option<PathBuf>,
 
   /// Set the number of pings to perform.
   #[arg(short, long, default_value_t = 8)]
@@ -60,6 +69,19 @@ impl ValueEnum for SortBy {
       | SortBy::MedianRTT => PossibleValue::new("rtt_median"),
       | SortBy::MeanRTT => PossibleValue::new("rtt_mean"),
       | SortBy::Distance => PossibleValue::new("distance"),
+    })
+  }
+}
+
+impl ValueEnum for Format {
+  fn value_variants<'a>() -> &'a [Self] {
+    &[Self::Table, Self::Json]
+  }
+
+  fn to_possible_value(&self) -> Option<PossibleValue> {
+    Some(match self {
+      | Format::Table => PossibleValue::new("table"),
+      | Format::Json => PossibleValue::new("json"),
     })
   }
 }

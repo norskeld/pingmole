@@ -1,6 +1,10 @@
+use std::fs;
+use std::io::{self, Write};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use anyhow::Context;
 use clap::Parser;
 use tokio::time;
 
@@ -83,7 +87,28 @@ pub async fn run() -> anyhow::Result<()> {
   let mut reporter = Reporter::new(timings, cli.sort_by.unwrap_or_default());
 
   reporter.sort();
-  reporter.report();
+
+  let output = reporter.render(cli.format)?;
+
+  match cli.output.as_deref() {
+    | Some(path) => write_file(path, &output)?,
+    | None => write_stdout(&output)?,
+  }
 
   Ok(())
+}
+
+/// Writes the rendered output to a file.
+fn write_file(path: &Path, output: &str) -> anyhow::Result<()> {
+  fs::write(path, output)
+    .with_context(|| format!("Failed to write the output to {}", path.display()))
+}
+
+/// Writes the rendered output to stdout, treating a closed pipe as a successful exit.
+fn write_stdout(output: &str) -> anyhow::Result<()> {
+  match io::stdout().lock().write_all(output.as_bytes()) {
+    | Ok(()) => Ok(()),
+    | Err(err) if err.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+    | Err(err) => Err(err.into()),
+  }
 }

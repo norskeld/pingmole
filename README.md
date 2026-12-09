@@ -33,7 +33,18 @@ cargo install --locked --git https://github.com/norskeld/pingmole
   - [x] Country;
   - [x] City.
 - [x] Ping matching Mullvad servers.
-- [x] Print results in a table.
+- [x] Print results in a table or dump them as JSON.
+
+## Output
+
+By default, results are printed as a table. Pass `--format json` to get JSON instead. Both formats go to stdout unless `--output <path>` is specified:
+
+```shell
+pingmole --format json
+pingmole --format json --output results.json
+```
+
+Progress is drawn to stderr, so the output on stdout stays clean when piped.
 
 ## Distance calculation
 
