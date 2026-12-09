@@ -50,7 +50,7 @@ impl Filter for FilterByRTT {
   type Item = RelayTimed;
 
   fn matches(&self, timings: &Self::Item) -> bool {
-    self.rtt.map_or(true, |filter_rtt| {
+    self.rtt.is_none_or(|filter_rtt| {
       timings
         .rtt_mean()
         .is_some_and(|relay_rtt| relay_rtt <= filter_rtt)

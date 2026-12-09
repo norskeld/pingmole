@@ -41,9 +41,7 @@ impl CurrentLocation {
 
     let lat = data["latitude"].as_f64();
     let lon = data["longitude"].as_f64();
-    let exit_hostname = data["mullvad_exit_ip_hostname"]
-      .as_str()
-      .map(str::to_owned);
+    let exit_hostname = data["mullvad_exit_ip_hostname"].as_str().map(str::to_owned);
 
     let coord = lat
       .zip(lon)
